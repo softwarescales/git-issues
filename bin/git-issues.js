@@ -27,6 +27,7 @@ const OPTIONS = [
   , ["repo", "r", "path", "The path (or url) to the repository."]
   , ["status", "s", "status", "The status of the issues: open (default), closed or all."]
   , ["label", "l", "label", "The label(s) to search for (comma separated)."]
+  , ["search", "q", "text", "Show only the issues whose title or description contains this text."]
   , ["details", "d", null, "Show the description of each issue, not only the title."]
   , ["lines", "n", "count", "With --details, show at most this many description lines per issue."]
   , ["compact", "c", null, "Show a compact, borderless list instead of the table."]
@@ -42,6 +43,7 @@ const EXAMPLES = [
   , "git-issues -r ../another-repository"
   , "git-issues -s 'closed'"
   , "git-issues -l enhancement,bug"
+  , "git-issues -q 'crash on start' # Search the issue titles and descriptions"
   , "git-issues -d # Show the issue descriptions too"
   , "git-issues -d -n 10 # Show the first 10 lines of every description"
   , "git-issues -c # Compact list instead of the table"
@@ -106,6 +108,7 @@ var usernameOption = option("user")
   , repoOption = option("repo", process.cwd())
   , statusOption = option("status")
   , labelOption = option("label")
+  , searchOption = option("search")
   , detailsOption = option("details")
   , linesOption = option("lines")
   , compactOption = option("compact")
@@ -155,6 +158,12 @@ GitIssues.fromPath(repoOption.value, statusOption.value, {
         });
     }
 
+    if (searchOption.value) {
+        issues = issues.filter(function (issue) {
+            return Format.matchesSearch(issue, searchOption.value);
+        });
+    }
+
     var status = statusOption.value || "open"
       , repoName = repo ? repo.owner + "/" + repo.name : ""
       ;
@@ -162,6 +171,7 @@ GitIssues.fromPath(repoOption.value, statusOption.value, {
     if (!issues.length) {
         Logger.log("No " + (status === "all" ? "" : status + " ") + "issues" +
             (labelOption.value ? " with the label(s) " + labelOption.value : "") +
+            (searchOption.value ? " matching \"" + searchOption.value + "\"" : "") +
             (repoName ? " in " + repoName : " in this repository") + ".", "info");
         process.exit(0);
     }
