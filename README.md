@@ -7,7 +7,7 @@
 
 ## :cloud: Installation
 
-You can install the package globally and use it as command line tool:
+You can install the package globally and use it as command line tool (Node.js 18.3 or newer is required):
 
 
 ```sh
@@ -26,8 +26,8 @@ Options:
   -u, --user <username>      The provider username.
   -p, --password <password>  The provider password or token.
   -r, --repo <path>          The path (or url) to the repository.
-  -s, --status <status>      The status of the issues: open (default), closed
-                             or all.
+  -s, --status <status>      The status of the issues: open (default), closed or
+                             all.
   -l, --label <label>        The label(s) to search for (comma separated).
   -d, --details              Show the description of each issue, not only the
                              title.
@@ -53,6 +53,16 @@ Examples:
 
 Documentation can be found at https://github.com/SoftwareScales/git-issues
 ```
+
+### Authentication
+
+Public repositories work without authentication, but GitHub only allows 60 anonymous requests per hour. To avoid that limit (and to see private repositories), put a [GitHub personal access token](https://github.com/settings/tokens) in `~/.github-config.json`:
+
+```json
+{ "token": "your-github-token" }
+```
+
+It is used automatically for GitHub repositories, unless you pass `-u`/`-p`. Since the file holds a secret, make it readable only by you: `chmod 600 ~/.github-config.json`.
 
 ### Output modes
 
