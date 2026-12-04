@@ -4,6 +4,7 @@
 import GitIssues from "../lib/index.js";
 import * as Format from "../lib/format.js";
 import Interactive from "../lib/interactive.js";
+import { promptIssue as PromptIssue } from "../lib/prompt.js";
 import { parseArgs as ParseArgs } from "node:util";
 import Fs from "node:fs";
 import Logger from "bug-killer";
@@ -28,6 +29,7 @@ const OPTIONS = [
   , ["status", "s", "status", "The status of the issues: open (default), closed or all."]
   , ["label", "l", "label", "The label(s) to search for (comma separated)."]
   , ["search", "q", "text", "Show only the issues whose title or description contains this text."]
+  , ["create", "C", null, "Create a new issue: its title, description and labels (unless --label is given) are asked for."]
   , ["details", "d", null, "Show the description of each issue, not only the title."]
   , ["lines", "n", "count", "With --details, show at most this many description lines per issue."]
   , ["compact", "c", null, "Show a compact, borderless list instead of the table."]
@@ -44,6 +46,7 @@ const EXAMPLES = [
   , "git-issues -s 'closed'"
   , "git-issues -l enhancement,bug"
   , "git-issues -q 'crash on start' # Search the issue titles and descriptions"
+  , "git-issues -C # Create an issue"
   , "git-issues -d # Show the issue descriptions too"
   , "git-issues -d -n 10 # Show the first 10 lines of every description"
   , "git-issues -c # Compact list instead of the table"
@@ -109,6 +112,7 @@ var usernameOption = option("user")
   , statusOption = option("status")
   , labelOption = option("label")
   , searchOption = option("search")
+  , createOption = option("create")
   , detailsOption = option("details")
   , linesOption = option("lines")
   , compactOption = option("compact")
@@ -134,7 +138,40 @@ if (interactiveOption.is_provided && !(isTTY && process.stdin.isTTY)) {
     process.exit(1);
 }
 
-GitIssues.fromPath(repoOption.value, statusOption.value, {
+var newIssue = null;
+if (createOption.is_provided) {
+    newIssue = await new Promise(function (resolve) {
+        PromptIssue({
+            labels: (labelOption.value || "").split(",").map(function (l) {
+                return l.trim();
+            }).filter(Boolean)
+        }, function (err, issue) {
+            if (err) {
+                Logger.log(err.message, "error");
+                process.exit(1);
+            }
+            if (!issue) {
+                Logger.log("The issue was not created.", "info");
+                process.exit(0);
+            }
+            resolve(issue);
+        });
+    });
+}
+
+if (createOption.is_provided) {
+    GitIssues.createIssueFromPath(repoOption.value, newIssue, {
+        username: usernameOption.value
+      , password: passwordOption.value
+    }, function (err, issue) {
+        if (err) {
+            Logger.log(err, "error");
+            process.exit(1);
+        }
+        Logger.log("Created the issue #" + issue.number + ": " + issue.html_url, "info");
+        process.exit(0);
+    });
+} else GitIssues.fromPath(repoOption.value, statusOption.value, {
     username: usernameOption.value
   , password: passwordOption.value
 }, function (err, issues, repo) {

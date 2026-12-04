@@ -31,6 +31,8 @@ Options:
   -l, --label <label>        The label(s) to search for (comma separated).
   -q, --search <text>        Show only the issues whose title or description
                              contains this text.
+  -C, --create               Create a new issue: its title, description and
+                             labels (unless --label is given) are asked for.
   -d, --details              Show the description of each issue, not only the
                              title.
   -n, --lines <count>        With --details, show at most this many description
@@ -49,6 +51,7 @@ Examples:
   git-issues -s 'closed'
   git-issues -l enhancement,bug
   git-issues -q 'crash on start' # Search the issue titles and descriptions
+  git-issues -C # Create an issue
   git-issues -d # Show the issue descriptions too
   git-issues -d -n 10 # Show the first 10 lines of every description
   git-issues -c # Compact list instead of the table
