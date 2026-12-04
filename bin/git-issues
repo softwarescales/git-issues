@@ -2,22 +2,33 @@
 
 // Dependencies
 var GitIssues = require("../lib")
-  , Table = require("le-table")
-  , Couleurs = require("couleurs")()
+  , Format = require("../lib/format")
+  , Interactive = require("../lib/interactive")
   , Clp = require("clp")
   , Package = require("../package")
   , Logger = require("bug-killer")
   ;
 
-// Table defaults
+// Exit quietly when the output is closed early (e.g. `git-issues | head`)
+process.stdout.on("error", function (err) {
+    if (err.code === "EPIPE") { process.exit(0); }
+    throw err;
+});
+
+// Logger defaults
 Logger.config.displayDate = false;
 Logger.config.logLevel = 4;
 
 var usernameOption = new Clp.Option(["u", "user"], "The provider username.", "username")
   , passwordOption = new Clp.Option(["p", "password"], "The provider password or token.", "password")
-  , repoOption = new Clp.Option(["r", "repo"], "The path to the repository.", "path", process.cwd())
-  , statusOption = new Clp.Option(["s", "status"], "The status of the issue.", "status")
-  , labelOption = new Clp.Option(["l", "label"], "The label(s) to search for.", "label")
+  , repoOption = new Clp.Option(["r", "repo"], "The path (or url) to the repository.", "path", process.cwd())
+  , statusOption = new Clp.Option(["s", "status"], "The status of the issues: open (default), closed or all.", "status")
+  , labelOption = new Clp.Option(["l", "label"], "The label(s) to search for (comma separated).", "label")
+  , detailsOption = new Clp.Option(["d", "details"], "Show the description of each issue, not only the title.")
+  , linesOption = new Clp.Option(["n", "lines"], "With --details, show at most this many description lines per issue.", "count")
+  , compactOption = new Clp.Option(["c", "compact"], "Show a compact, borderless list instead of the table.")
+  , interactiveOption = new Clp.Option(["i", "interactive"], "Browse the issues interactively.")
+  , noColorOption = new Clp.Option(["no-color"], "Disable colors.")
   , parser = new Clp({
         name: "Git Issues"
       , version: Package.version
@@ -29,92 +40,104 @@ var usernameOption = new Clp.Option(["u", "user"], "The provider username.", "us
           , "git-issues -r ../another-repository"
           , "git-issues -s 'closed'"
           , "git-issues -l enhancement,bug"
+          , "git-issues -d # Show the issue descriptions too"
+          , "git-issues -d -n 10 # Show the first 10 lines of every description"
+          , "git-issues -c # Compact list instead of the table"
+          , "git-issues -i # Browse the issues interactively"
         ]
       , docs_url: "https://github.com/SoftwareScales/git-issues"
     }, [
         usernameOption, passwordOption, repoOption, statusOption, labelOption
+      , detailsOption, linesOption, compactOption, interactiveOption, noColorOption
     ])
   ;
 
-function labelsFor(issue) {
-  return (issue.labels || []).map(function (label) {
-    return label.name;
-  }).filter(function (labelName) {
-    return labelName;
-  }).join(",");
+var isTTY = !!process.stdout.isTTY
+  , useColor = isTTY && !noColorOption.is_provided && !process.env.NO_COLOR
+  , style = Format.createStyle(useColor)
+    // When piped, do not truncate the list rows
+  , termWidth = isTTY ? (process.stdout.columns || 80) : Infinity
+  , maxLines = parseInt(linesOption.value, 10) || 0
+  ;
+
+if (linesOption.is_provided && (isNaN(parseInt(linesOption.value, 10)) || linesOption.value < 0)) {
+    Logger.log("The --lines value must be a positive number.", "error");
+    process.exit(1);
+}
+
+if (interactiveOption.is_provided && !(isTTY && process.stdin.isTTY)) {
+    Logger.log("Interactive mode needs a terminal (stdin and stdout must be a TTY).", "error");
+    process.exit(1);
 }
 
 GitIssues.fromPath(repoOption.value, statusOption.value, {
     username: usernameOption.value
   , password: passwordOption.value
-}, function (err, issues) {
+}, function (err, issues, repo) {
     if (err) {
-        return Logger.log(err, "error");
+        Logger.log(err, "error");
+        process.exit(1);
     }
 
-    if (!issues || issues.length === 0) {
-        Logger.log("No issues in this repository", "info");
-        process.exit(0);
-    }
-
-    var table = new Table({
-        marks: {
-            nw: "┌"
-          , n:  "─"
-          , ne: "┐"
-          , e:  "│"
-          , se: "┘"
-          , s:  "─"
-          , sw: "└"
-          , w:  "│"
-          , b:  " "
-          , mt: "┬"
-          , ml: "├"
-          , mr: "┤"
-          , mb: "┴"
-          , mm: "┼"
-        }
-    });
-
-    table.addRow([
-        Couleurs.bold("#")
-      , Couleurs.bold("Label(s)")
-      , Couleurs.bold("Title")
-      , {
-            text: Couleurs.bold("Status")
-          , data: {
-                width: 10
-            }
-        }
-    ]);
-
-    issues.sort(function (a, b) {
-        return a.number - b.number;
+    issues = (issues || []).slice().sort(function (a, b) {
+        return b.number - a.number;
     });
 
     if (labelOption.value) {
-      labels = labelOption.value.split(',');
-      issues = issues.filter(issue => {
-        var filterLabels = issue.labels.filter(label => labels.indexOf(label.name) !== -1);
-        return filterLabels.length > 0;
-      });
+        var wanted = labelOption.value.split(",").map(function (l) {
+            return l.trim().toLowerCase();
+        }).filter(Boolean);
+        issues = issues.filter(function (issue) {
+            return Format.labelNames(issue).some(function (name) {
+                return wanted.indexOf(name.toLowerCase()) !== -1;
+            });
+        });
     }
 
-    issues.forEach(function (cI) {
-        // TODO Table seems to break if the string is undefined or empty
-        var labels = labelsFor(cI) || " ";
-        table.addRow([
-            cI.number,
-            labels,
-            cI.title,
-            {
-              text: cI.state.toUpperCase()
-            , data: {
-                width: 10
-              }
-            }
-          ]);
-    });
+    var status = statusOption.value || "open"
+      , repoName = repo ? repo.owner + "/" + repo.name : ""
+      ;
 
-    process.stdout.write(table.toString() + "\n");
+    if (!issues.length) {
+        Logger.log("No " + (status === "all" ? "" : status + " ") + "issues" +
+            (labelOption.value ? " with the label(s) " + labelOption.value : "") +
+            (repoName ? " in " + repoName : " in this repository") + ".", "info");
+        process.exit(0);
+    }
+
+    var summary = issues.length + " " + (status === "all" ? "" : status + " ") +
+        "issue" + (issues.length === 1 ? "" : "s");
+
+    if (interactiveOption.is_provided) {
+        return Interactive(issues, {
+            title: (repoName ? repoName + " · " : "") + (status === "all" ? "all" : status)
+          , style: style
+        }, function () {
+            process.exit(0);
+        });
+    }
+
+    var lines = [];
+    if (isTTY) {
+        lines.push("");
+        lines.push(style.bold(repoName) + (repoName ? style.dim(" · ") : "") + style.dim(summary));
+        lines.push("");
+    }
+
+    if (detailsOption.is_provided) {
+        lines = lines.concat(Format.renderDetails(issues, {
+            style: style
+          , width: isTTY ? termWidth : 100
+          , maxLines: maxLines
+        }));
+    } else {
+        lines = lines.concat(Format.renderList(issues, {
+            style: style
+          , width: termWidth
+          , table: !compactOption.is_provided
+          , header: isTTY
+        }));
+    }
+
+    process.stdout.write(lines.join("\n") + "\n" + (isTTY ? "\n" : ""));
 });

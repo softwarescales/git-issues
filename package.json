@@ -30,11 +30,9 @@
     "abs": "^1.0.0",
     "bug-killer": "^4.0.0",
     "clp": "^3.0.0",
-    "couleurs": "^5.0.0",
     "git-url-parse": "^4.0.0",
     "gry": "^4.1.0",
     "is-there": "^4.1.0",
-    "le-table": "^4.0.0",
     "request": "^2.55.0"
   },
   "devDependencies": {},
