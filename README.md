@@ -24,7 +24,8 @@ Usage: git-issues [options]
 
 Options:
   -u, --user <username>      The provider username.
-  -p, --password <password>  The provider password or token.
+  -p, --password <password>  The provider password or token. When it is omitted
+                             with --user (or -p has no value), it is asked for.
   -r, --repo <path>          The path (or url) to the repository.
   -s, --status <status>      The status of the issues: open (default), closed or
                              all.
@@ -47,6 +48,7 @@ Options:
 Examples:
   git-issues # No authentification for public repositories
   git-issues -u your-username -p 'your-password'
+  git-issues -u your-username -p # Ask for the password
   git-issues -r ../another-repository
   git-issues -s 'closed'
   git-issues -l enhancement,bug

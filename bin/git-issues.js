@@ -4,7 +4,7 @@
 import GitIssues from "../lib/index.js";
 import * as Format from "../lib/format.js";
 import Interactive from "../lib/interactive.js";
-import { promptIssue as PromptIssue } from "../lib/prompt.js";
+import PromptPassword, { promptIssue as PromptIssue } from "../lib/prompt.js";
 import { parseArgs as ParseArgs } from "node:util";
 import Fs from "node:fs";
 import Logger from "bug-killer";
@@ -24,7 +24,7 @@ Logger.config.logLevel = 4;
 // Command line options: [long name, short alias, value name (none for flags), description]
 const OPTIONS = [
     ["user", "u", "username", "The provider username."]
-  , ["password", "p", "password", "The provider password or token."]
+  , ["password", "p", "password", "The provider password or token. When it is omitted with --user (or -p has no value), it is asked for."]
   , ["repo", "r", "path", "The path (or url) to the repository."]
   , ["status", "s", "status", "The status of the issues: open (default), closed or all."]
   , ["label", "l", "label", "The label(s) to search for (comma separated)."]
@@ -42,6 +42,7 @@ const OPTIONS = [
 const EXAMPLES = [
     "git-issues # No authentification for public repositories"
   , "git-issues -u your-username -p 'your-password'"
+  , "git-issues -u your-username -p # Ask for the password"
   , "git-issues -r ../another-repository"
   , "git-issues -s 'closed'"
   , "git-issues -l enhancement,bug"
@@ -74,9 +75,20 @@ function helpText() {
     return lines.join("\n");
 }
 
+// A -p/--password without a value means: ask for the password
+var askPassword = false
+  , args = process.argv.slice(2).filter(function (arg, i, all) {
+        var bare = (arg === "-p" || arg === "--password") && (i === all.length - 1 || /^-/.test(all[i + 1]));
+        if (bare) { askPassword = true; }
+        return !bare;
+    })
+  ;
+
 var parsed = null;
 try {
     parsed = ParseArgs({
+        args: args
+      ,
         options: OPTIONS.reduce(function (acc, o) {
             acc[o[0]] = { type: o[2] ? "string" : "boolean" };
             if (o[1]) { acc[o[0]].short = o[1]; }
@@ -136,6 +148,18 @@ if (linesOption.is_provided && (isNaN(parseInt(linesOption.value, 10)) || linesO
 if (interactiveOption.is_provided && !(isTTY && process.stdin.isTTY)) {
     Logger.log("Interactive mode needs a terminal (stdin and stdout must be a TTY).", "error");
     process.exit(1);
+}
+
+if (!passwordOption.is_provided && (askPassword || usernameOption.is_provided)) {
+    passwordOption.value = await new Promise(function (resolve) {
+        PromptPassword("Password" + (usernameOption.value ? " for " + usernameOption.value : "") + ": ", {}, function (err, password) {
+            if (err) {
+                Logger.log(err.message, "error");
+                process.exit(1);
+            }
+            resolve(password);
+        });
+    });
 }
 
 var newIssue = null;

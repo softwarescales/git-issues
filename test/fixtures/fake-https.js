@@ -1,7 +1,21 @@
-// Preloaded (`node --import`) by the CLI tests, to fake the GitHub API
-// without any network.
+// Preloaded (`node --import`) by the CLI tests: answers every GET with no
+// issues and prints the authorization header to stderr, without any network.
 import Https from "node:https";
 import { EventEmitter } from "node:events";
+
+Https.get = function (url, options, callback) {
+    const req = new EventEmitter();
+    process.stderr.write("AUTHORIZATION=" + (options.headers.authorization || "") + "\n");
+    process.nextTick(() => {
+        const res = new EventEmitter();
+        res.statusCode = 200;
+        res.headers = {};
+        callback(res);
+        res.emit("data", Buffer.from("[]"));
+        res.emit("end");
+    });
+    return req;
+};
 
 // POST requests (creating issues) print the sent body and answer with issue #42
 Https.request = function (url, options, callback) {
