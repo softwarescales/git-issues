@@ -35,7 +35,7 @@
     "is-there": "^4.5.2"
   },
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node --test",
     "demo": "./bin/git-issues.js -r https://github.com/softwarescales/git-issues",
     "jquery-demo": "./bin/git-issues.js -r https://github.com/jquery/jquery.git"
   },
